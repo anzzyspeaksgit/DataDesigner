@@ -102,14 +102,10 @@ seed_source = dd.DataFrameSeedSource(df=df)
 
 ### 📂 DirectorySeedSource
 
-Load seed rows from files matched under a directory.
+Read a directory of files as a seed dataset, optionally applying a full-batch transform before normal seeding begins.
 
-Without a transform, Data Designer yields one row per matched file with basic file metadata:
-
-- `source_kind`
-- `source_path`
-- `relative_path`
-- `file_name`
+Without an explicit transform, each file under the directory becomes one row with file metadata such as `source_path`,
+`relative_path`, and `file_name`.
 
 ```python
 seed_source = dd.DirectorySeedSource(
@@ -117,9 +113,8 @@ seed_source = dd.DirectorySeedSource(
 )
 ```
 
-Without an explicit transform, Data Designer uses the built-in directory listing transform with its default settings and produces one row per file under `path`.
-
-You can also attach a full-batch transform that normalizes the matched files into a different row shape before seeding begins:
+You can also attach a full-batch transform that normalizes the discovered files into a different row shape before
+seeding begins:
 
 ```python
 seed_source = dd.DirectorySeedSource(
@@ -131,11 +126,39 @@ seed_source = dd.DirectorySeedSource(
 )
 ```
 
-This keeps traversal policy with the transform itself, so different directory normalizers can define different ways to walk and interpret the directory tree.
+This keeps traversal policy with the transform itself, so different directory normalizers can define different ways to
+walk and interpret the directory tree.
 
-`DirectoryListingTransform.file_pattern` is case-sensitive on every platform and matches file names only, not relative paths.
+`DirectoryListingTransform.file_pattern` is case-sensitive on every platform and matches file names only, not relative
+paths.
 
-Transforms run inside the seed-reader layer before normal row sampling. This makes directory seeding a good fit for workflows where one directory needs to be preprocessed into a tabular seed dataset.
+Transforms run inside the seed-reader layer before normal row sampling. This makes directory seeding a good fit for
+workflows where one directory needs to be preprocessed into a tabular seed dataset.
+
+Data Designer also ships built-in trace normalizers that turn directories of agent traces into normalized seed rows:
+
+```python
+seed_source = dd.DirectorySeedSource(
+    path="trace-data/codex",
+    transform=dd.CodexTraceNormalizer(),
+)
+```
+
+Built-in trace directory transforms:
+
+- `dd.ClaudeCodeTraceNormalizer()`
+- `dd.CodexTraceNormalizer()`
+- `dd.ChatCompletionJsonlNormalizer()`
+
+These transforms expose normalized trace rows with common metadata such as `trace_id`, `source_kind`, and `final_assistant_message`, plus a `messages` column containing the full conversation in the same message-list shape used by Data Designer traces.
+
+For the common trace cases, Data Designer also ships convenience wrappers:
+
+- `dd.ClaudeCodeTraceSeedSource(path=...)`
+- `dd.CodexTraceSeedSource(path=...)`
+- `dd.ChatCompletionJsonlSeedSource(path=...)`
+
+`ClaudeCodeTraceSeedSource()` defaults to `~/.claude/projects`, and `CodexTraceSeedSource()` defaults to `~/.codex/sessions`.
 
 ## Sampling Strategies
 

@@ -25,6 +25,7 @@ from data_designer.engine.resources.directory_transform import (
     DirectoryTransformRegistry,
     create_default_directory_transform_registry,
 )
+from data_designer.engine.resources.trace_seed_parser import TraceSeedParseError
 from data_designer.engine.secret_resolver import SecretResolver
 from data_designer.errors import DataDesignerError
 
@@ -159,7 +160,6 @@ class DirectorySeedReader(SeedReader[DirectorySeedSource]):
     def _get_normalized_dataframe(self) -> pd.DataFrame:
         if self._normalized_df is not None:
             return self._normalized_df
-
         try:
             root_path = Path(self.source.path)
             if self._transform_registry is None:
@@ -168,12 +168,10 @@ class DirectorySeedReader(SeedReader[DirectorySeedSource]):
             transform_config = self.source.transform or DirectoryListingTransform()
             transform = self._transform_registry.create_transform(transform_config)
             normalized_records = transform.normalize(root_path=root_path)
-        except DirectoryTransformError as error:
+        except (DirectoryTransformError, TraceSeedParseError) as error:
             raise SeedReaderError(f"Failed to normalize directory seed dataset: {error}") from error
-
         if not normalized_records:
             raise SeedReaderError(f"Directory seed source at {self.source.path} did not produce any normalized records")
-
         self._normalized_df = lazy.pd.DataFrame(normalized_records)
         return self._normalized_df
 

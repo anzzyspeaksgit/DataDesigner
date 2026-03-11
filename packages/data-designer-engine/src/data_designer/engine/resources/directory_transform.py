@@ -9,7 +9,18 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Generic, TypeVar, get_args, get_origin
 
-from data_designer.config.seed_source import DirectoryListingTransform, DirectorySeedTransform
+from data_designer.config.seed_source import (
+    ChatCompletionJsonlNormalizer,
+    ClaudeCodeTraceNormalizer,
+    CodexTraceNormalizer,
+    DirectoryListingTransform,
+    DirectorySeedTransform,
+)
+from data_designer.engine.resources.trace_seed_parser import (
+    normalize_chat_completion_directory,
+    normalize_claude_directory,
+    normalize_codex_directory,
+)
 from data_designer.errors import DataDesignerError
 from data_designer.plugins.plugin import PluginType
 from data_designer.plugins.registry import PluginRegistry
@@ -68,6 +79,31 @@ class DirectoryListingDirectoryTransform(DirectoryTransform[DirectoryListingTran
         return create_directory_listing_records(root_path=root_path, matched_files=matched_files)
 
 
+class ClaudeCodeTraceDirectoryTransform(DirectoryTransform[ClaudeCodeTraceNormalizer]):
+    def normalize(self, *, root_path: Path) -> list[dict[str, Any]]:
+        matched_files = discover_directory_files(root_path=root_path, file_pattern="*.jsonl", recursive=True)
+        return [
+            record.to_dict() for record in normalize_claude_directory(root_path=root_path, matched_files=matched_files)
+        ]
+
+
+class CodexTraceDirectoryTransform(DirectoryTransform[CodexTraceNormalizer]):
+    def normalize(self, *, root_path: Path) -> list[dict[str, Any]]:
+        matched_files = discover_directory_files(root_path=root_path, file_pattern="*.jsonl", recursive=True)
+        return [
+            record.to_dict() for record in normalize_codex_directory(root_path=root_path, matched_files=matched_files)
+        ]
+
+
+class ChatCompletionJsonlDirectoryTransform(DirectoryTransform[ChatCompletionJsonlNormalizer]):
+    def normalize(self, *, root_path: Path) -> list[dict[str, Any]]:
+        matched_files = discover_directory_files(root_path=root_path, file_pattern="*", recursive=True)
+        return [
+            record.to_dict()
+            for record in normalize_chat_completion_directory(root_path=root_path, matched_files=matched_files)
+        ]
+
+
 class DirectoryTransformRegistry:
     def __init__(self, transforms: Sequence[type[DirectoryTransform[Any]]]):
         self._transforms: dict[str, type[DirectoryTransform[Any]]] = {}
@@ -89,7 +125,12 @@ class DirectoryTransformRegistry:
 
 
 def create_default_directory_transform_registry() -> DirectoryTransformRegistry:
-    transforms: list[type[DirectoryTransform[Any]]] = [DirectoryListingDirectoryTransform]
+    transforms: list[type[DirectoryTransform[Any]]] = [
+        DirectoryListingDirectoryTransform,
+        ClaudeCodeTraceDirectoryTransform,
+        CodexTraceDirectoryTransform,
+        ChatCompletionJsonlDirectoryTransform,
+    ]
     for plugin in PluginRegistry().get_plugins(PluginType.DIRECTORY_TRANSFORM):
         transforms.append(plugin.impl_cls)
     return DirectoryTransformRegistry(transforms)

@@ -100,11 +100,28 @@ class DirectoryListingTransform(DirectorySeedTransform):
         return value
 
 
+class ClaudeCodeTraceNormalizer(DirectorySeedTransform):
+    transform_type: Literal["claude_code_trace"] = "claude_code_trace"
+
+
+class CodexTraceNormalizer(DirectorySeedTransform):
+    transform_type: Literal["codex_trace"] = "codex_trace"
+
+
+class ChatCompletionJsonlNormalizer(DirectorySeedTransform):
+    transform_type: Literal["chat_completion_jsonl"] = "chat_completion_jsonl"
+
+
 plugin_manager = PluginManager()
 
 
 def build_directory_seed_transform_type() -> Any:
-    directory_seed_transform_type = plugin_manager.inject_into_directory_transform_type_union(DirectoryListingTransform)
+    base_directory_seed_transform_type = (
+        DirectoryListingTransform | ClaudeCodeTraceNormalizer | CodexTraceNormalizer | ChatCompletionJsonlNormalizer
+    )
+    directory_seed_transform_type = plugin_manager.inject_into_directory_transform_type_union(
+        base_directory_seed_transform_type
+    )
     if get_args(directory_seed_transform_type):
         return Annotated[directory_seed_transform_type, Field(discriminator="transform_type")]
     return directory_seed_transform_type
@@ -131,3 +148,40 @@ class DirectorySeedSource(SeedSource):
         if not path.is_dir():
             raise InvalidFilePathError(f"🛑 Path {path} is not a directory.")
         return str(path)
+
+
+def _get_claude_code_default_path() -> str:
+    return str(Path("~/.claude/projects").expanduser())
+
+
+def _get_codex_default_path() -> str:
+    return str(Path("~/.codex/sessions").expanduser())
+
+
+class ClaudeCodeTraceSeedSource(DirectorySeedSource):
+    path: str = Field(
+        default_factory=_get_claude_code_default_path,
+        description="Directory containing Claude Code session traces. Defaults to ~/.claude/projects.",
+    )
+    transform: DirectorySeedTransformT | None = Field(
+        default_factory=ClaudeCodeTraceNormalizer,
+        description="Full-batch Claude Code trace normalizer.",
+    )
+
+
+class CodexTraceSeedSource(DirectorySeedSource):
+    path: str = Field(
+        default_factory=_get_codex_default_path,
+        description="Directory containing Codex rollout traces. Defaults to ~/.codex/sessions.",
+    )
+    transform: DirectorySeedTransformT | None = Field(
+        default_factory=CodexTraceNormalizer,
+        description="Full-batch Codex trace normalizer.",
+    )
+
+
+class ChatCompletionJsonlSeedSource(DirectorySeedSource):
+    transform: DirectorySeedTransformT | None = Field(
+        default_factory=ChatCompletionJsonlNormalizer,
+        description="Full-batch chat-completion JSONL normalizer.",
+    )

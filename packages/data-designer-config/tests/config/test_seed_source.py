@@ -10,7 +10,18 @@ import pytest
 import data_designer.config as dd
 import data_designer.lazy_heavy_imports as lazy
 from data_designer.config.errors import InvalidFilePathError
-from data_designer.config.seed_source import DirectoryListingTransform, DirectorySeedSource, LocalFileSeedSource
+from data_designer.config.seed_source import (
+    ChatCompletionJsonlNormalizer,
+    ChatCompletionJsonlSeedSource,
+    ClaudeCodeTraceNormalizer,
+    ClaudeCodeTraceSeedSource,
+    CodexTraceNormalizer,
+    CodexTraceSeedSource,
+    DirectoryListingTransform,
+    DirectorySeedSource,
+    DirectorySeedTransform,
+    LocalFileSeedSource,
+)
 from data_designer.config.seed_source_dataframe import DataFrameSeedSource
 
 
@@ -77,8 +88,8 @@ def test_dataframe_seed_source_serialization():
 
 
 def test_directory_seed_source_requires_directory(tmp_path: Path) -> None:
-    file_path = tmp_path / "file.txt"
-    file_path.write_text("alpha", encoding="utf-8")
+    file_path = tmp_path / "file.jsonl"
+    file_path.write_text("{}", encoding="utf-8")
 
     with pytest.raises(InvalidFilePathError, match="is not a directory"):
         DirectorySeedSource(path=str(file_path))
@@ -97,11 +108,19 @@ def test_directory_seed_source_allows_directory(tmp_path: Path) -> None:
     assert source.transform.recursive is False
 
 
-def test_directory_seed_source_is_exported_from_config_module(tmp_path: Path) -> None:
-    source = dd.DirectorySeedSource(path=str(tmp_path), transform=dd.DirectoryListingTransform())
+def test_directory_seed_source_accepts_trace_normalizer_transform(tmp_path: Path) -> None:
+    source = DirectorySeedSource(path=str(tmp_path), transform=CodexTraceNormalizer())
 
     assert source.seed_type == "directory"
-    assert isinstance(source.transform, dd.DirectoryListingTransform)
+    assert source.path == str(tmp_path)
+    assert isinstance(source.transform, CodexTraceNormalizer)
+
+
+def test_directory_seed_source_is_exported_from_config_module(tmp_path: Path) -> None:
+    source = dd.DirectorySeedSource(path=str(tmp_path), transform=dd.ClaudeCodeTraceNormalizer())
+
+    assert source.seed_type == "directory"
+    assert isinstance(source.transform, ClaudeCodeTraceNormalizer)
 
 
 def test_directory_seed_source_resolves_relative_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -114,7 +133,7 @@ def test_directory_seed_source_resolves_relative_path(tmp_path: Path, monkeypatc
     assert source.path == str(seed_dir.resolve())
 
 
-def test_directory_seed_source_parses_builtin_transform_from_dict(tmp_path: Path) -> None:
+def test_directory_seed_source_parses_listing_transform_from_dict(tmp_path: Path) -> None:
     source = DirectorySeedSource.model_validate(
         {
             "path": str(tmp_path),
@@ -132,6 +151,27 @@ def test_directory_seed_source_parses_builtin_transform_from_dict(tmp_path: Path
 
 
 @pytest.mark.parametrize(
+    ("transform_type", "expected_type"),
+    [
+        pytest.param("claude_code_trace", ClaudeCodeTraceNormalizer, id="claude"),
+        pytest.param("codex_trace", CodexTraceNormalizer, id="codex"),
+        pytest.param("chat_completion_jsonl", ChatCompletionJsonlNormalizer, id="chat-completion"),
+    ],
+)
+def test_directory_seed_source_parses_trace_transform_from_dict(
+    tmp_path: Path, transform_type: str, expected_type: type[DirectorySeedTransform]
+) -> None:
+    source = DirectorySeedSource.model_validate(
+        {
+            "path": str(tmp_path),
+            "transform": {"transform_type": transform_type},
+        }
+    )
+
+    assert isinstance(source.transform, expected_type)
+
+
+@pytest.mark.parametrize(
     ("file_pattern", "error_message"),
     [
         pytest.param("", "non-empty string", id="empty"),
@@ -142,3 +182,50 @@ def test_directory_seed_source_parses_builtin_transform_from_dict(tmp_path: Path
 def test_directory_listing_transform_rejects_path_like_file_patterns(file_pattern: str, error_message: str) -> None:
     with pytest.raises(ValueError, match=error_message):
         DirectoryListingTransform(file_pattern=file_pattern)
+
+
+def test_claude_code_trace_seed_source_uses_default_home_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    claude_dir = tmp_path / ".claude" / "projects"
+    claude_dir.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    source = ClaudeCodeTraceSeedSource()
+
+    assert source.path == str(claude_dir)
+    assert isinstance(source.transform, ClaudeCodeTraceNormalizer)
+
+
+def test_codex_trace_seed_source_uses_default_home_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    codex_dir = tmp_path / ".codex" / "sessions"
+    codex_dir.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    source = CodexTraceSeedSource()
+
+    assert source.path == str(codex_dir)
+    assert isinstance(source.transform, CodexTraceNormalizer)
+
+
+def test_chat_completion_jsonl_seed_source_sets_transform_defaults(tmp_path: Path) -> None:
+    source = ChatCompletionJsonlSeedSource(path=str(tmp_path))
+
+    assert source.path == str(tmp_path)
+    assert isinstance(source.transform, ChatCompletionJsonlNormalizer)
+
+
+def test_trace_seed_source_wrappers_are_exported_from_config_module(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    claude_dir = tmp_path / ".claude" / "projects"
+    codex_dir = tmp_path / ".codex" / "sessions"
+    claude_dir.mkdir(parents=True)
+    codex_dir.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    claude_source = dd.ClaudeCodeTraceSeedSource()
+    codex_source = dd.CodexTraceSeedSource()
+    chat_source = dd.ChatCompletionJsonlSeedSource(path=str(tmp_path))
+
+    assert isinstance(claude_source.transform, dd.ClaudeCodeTraceNormalizer)
+    assert isinstance(codex_source.transform, dd.CodexTraceNormalizer)
+    assert isinstance(chat_source.transform, dd.ChatCompletionJsonlNormalizer)

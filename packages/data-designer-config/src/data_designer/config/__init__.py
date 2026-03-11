@@ -88,6 +88,12 @@ if TYPE_CHECKING:
         SeedConfig,
     )
     from data_designer.config.seed_source import (  # noqa: F401
+        ChatCompletionJsonlNormalizer,
+        ChatCompletionJsonlSeedSource,
+        ClaudeCodeTraceNormalizer,
+        ClaudeCodeTraceSeedSource,
+        CodexTraceNormalizer,
+        CodexTraceSeedSource,
         DirectoryListingTransform,
         DirectorySeedSource,
         DirectorySeedTransform,
@@ -201,8 +207,14 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     # seed_source
     "DataFrameSeedSource": (f"{_MOD_BASE}.seed_source_dataframe", "DataFrameSeedSource"),
     "DirectoryListingTransform": (_MOD_SEED_SOURCE, "DirectoryListingTransform"),
-    "DirectorySeedSource": (_MOD_SEED_SOURCE, "DirectorySeedSource"),
     "DirectorySeedTransform": (_MOD_SEED_SOURCE, "DirectorySeedTransform"),
+    "DirectorySeedSource": (_MOD_SEED_SOURCE, "DirectorySeedSource"),
+    "ClaudeCodeTraceNormalizer": (_MOD_SEED_SOURCE, "ClaudeCodeTraceNormalizer"),
+    "ClaudeCodeTraceSeedSource": (_MOD_SEED_SOURCE, "ClaudeCodeTraceSeedSource"),
+    "CodexTraceNormalizer": (_MOD_SEED_SOURCE, "CodexTraceNormalizer"),
+    "CodexTraceSeedSource": (_MOD_SEED_SOURCE, "CodexTraceSeedSource"),
+    "ChatCompletionJsonlNormalizer": (_MOD_SEED_SOURCE, "ChatCompletionJsonlNormalizer"),
+    "ChatCompletionJsonlSeedSource": (_MOD_SEED_SOURCE, "ChatCompletionJsonlSeedSource"),
     "HuggingFaceSeedSource": (_MOD_SEED_SOURCE, "HuggingFaceSeedSource"),
     "LocalFileSeedSource": (_MOD_SEED_SOURCE, "LocalFileSeedSource"),
     # utils
